@@ -1,0 +1,13 @@
+# Producción detrás de Caddy (ver Caddyfile.example): sin puertos publicados y en la red "web".
+# Uso (desde la raíz del proyecto):
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.override.example.yml up -d --build
+services:
+  zetago:
+    ports: !reset []
+    networks:
+      - default
+      - web
+
+networks:
+  web:
+    external: true

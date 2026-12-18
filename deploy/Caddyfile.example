@@ -1,0 +1,5 @@
+# Un bloque por proyecto: cada subdominio apunta al contenedor de su app.
+# Sustituye el dominio por el tuyo. Caddy obtiene y renueva solo el certificado HTTPS.
+zetago.example.com {
+	reverse_proxy zetago:3000
+}

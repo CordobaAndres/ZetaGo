@@ -1,0 +1,25 @@
+# Dependencias
+node_modules/
+
+# Copia local de los precios (se genera sola al arrancar)
+server/data/*.json
+server/data/*.tmp
+
+# Secretos y configuración local: nunca se suben
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Logs y archivos del sistema
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/

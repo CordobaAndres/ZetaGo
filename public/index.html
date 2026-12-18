@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es" data-tema="oscuro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>zetago · Gasolineras baratas en Zaragoza</title>
+  <meta name="description" content="Encuentra la gasolinera más barata de Zaragoza y alrededores. Datos oficiales del MITECO.">
+  <meta name="theme-color" content="#0b0c0e">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="zetago">
+  <!-- Conexiones y módulos por adelantado: evita esperas en cadena al abrir la app -->
+  <link rel="preconnect" href="https://tiles.stadiamaps.com" crossorigin>
+  <link rel="preload" href="/vendor/leaflet/leaflet.js" as="script">
+  <link rel="modulepreload" href="/js/app.js">
+  <link rel="modulepreload" href="/js/api.js">
+  <link rel="modulepreload" href="/js/almacen.js">
+  <link rel="modulepreload" href="/js/formato.js">
+  <link rel="modulepreload" href="/js/ubicacion.js">
+  <link rel="modulepreload" href="/js/lista.js">
+  <link rel="modulepreload" href="/js/mapa.js">
+  <link rel="modulepreload" href="/js/ficha.js">
+  <link rel="modulepreload" href="/js/filtros.js">
+  <link rel="modulepreload" href="/js/hoja.js">
+  <link rel="modulepreload" href="/js/iconos.js">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/css/styles.css">
+  <!-- Aplica el tema guardado antes de pintar, para evitar parpadeos -->
+  <script>
+    try {
+      var p = JSON.parse(localStorage.getItem('zetago.prefs') || '{}');
+      var dia = p.version === 2 && p.tema === 'claro';
+      document.documentElement.dataset.tema = dia ? 'claro' : 'oscuro';
+      if (dia) document.querySelector('meta[name="theme-color"]').content = '#ffffff';
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <!-- Mapa a pantalla completa (fondo) -->
+  <div id="mapa" class="mapa" role="region" aria-label="Mapa de gasolineras"></div>
+
+  <!-- Barra superior flotante: ubicación, filtros y combustible -->
+  <header class="barra">
+    <div class="barra-fila">
+      <button id="btn-ubicacion" class="campo-ubicacion" type="button" aria-haspopup="dialog">
+        <span class="campo-ubicacion-texto">
+          <span class="campo-ubicacion-etiqueta">Cerca de</span>
+          <span id="ubicacion-texto" class="campo-ubicacion-valor">Zaragoza</span>
+        </span>
+      </button>
+      <button id="btn-filtros" class="btn-redondo" type="button" aria-haspopup="dialog" aria-label="Filtros y ajustes">
+        <span id="icono-filtros"></span>
+        <span id="contador-filtros" class="contador" hidden></span>
+      </button>
+    </div>
+    <div id="lista-combustibles" class="combustibles" role="radiogroup" aria-label="Combustible"></div>
+  </header>
+
+  <!-- Avisos breves (sin conexión, API caída, GPS…) -->
+  <div id="avisos" class="avisos" role="status" aria-live="polite"></div>
+
+  <!-- Botón flotante: volver a mi ubicación -->
+  <button id="btn-localizar" class="btn-flotante" type="button" aria-label="Usar mi ubicación actual"></button>
+
+  <!-- Hoja inferior deslizable (en escritorio, panel lateral) -->
+  <section id="hoja" class="hoja" aria-label="Gasolineras">
+    <div id="hoja-asa" class="hoja-asa">
+      <span class="asa" aria-hidden="true"></span>
+      <button id="btn-expandir" class="solo-lectores" type="button" aria-expanded="false">Ampliar lista</button>
+    </div>
+
+    <!-- Vista de resultados -->
+    <div id="vista-resultados" class="hoja-vista">
+      <div class="hoja-cabecera" id="hoja-cabecera">
+        <h1 id="titulo-resultados" class="titulo">Cargando precios…</h1>
+        <p id="resumen-texto" class="resumen"></p>
+      </div>
+      <div class="orden" role="radiogroup" aria-label="Ordenar por">
+        <button type="button" role="radio" data-orden="precio">Más barata</button>
+        <button type="button" role="radio" data-orden="distancia">Más cerca</button>
+        <button type="button" role="radio" data-orden="mejor">Mejor opción</button>
+      </div>
+      <p id="explicacion-mejor" class="explicacion" hidden></p>
+      <div class="hoja-scroll" id="hoja-scroll">
+        <div id="estado-lista" class="estado" role="status" aria-live="polite"></div>
+        <ol id="lista" class="lista"></ol>
+        <p class="pie"><span id="pie-fuente">Datos: MITECO</span> · <span id="pie-fecha">—</span></p>
+      </div>
+    </div>
+
+    <!-- Vista de detalle de una gasolinera -->
+    <div id="vista-detalle" class="hoja-vista" hidden></div>
+  </section>
+
+  <!-- Diálogo: cambiar ubicación -->
+  <dialog id="dialogo-ubicacion" class="dialogo" aria-labelledby="titulo-ubicacion">
+    <div class="dialogo-cabecera">
+      <h2 id="titulo-ubicacion">¿Dónde buscas?</h2>
+      <button type="button" class="btn-redondo btn-cerrar" data-cerrar aria-label="Cerrar"></button>
+    </div>
+    <form id="form-direccion" class="buscador" role="search">
+      <label for="input-direccion" class="solo-lectores">Dirección o barrio</label>
+      <span class="buscador-icono" id="icono-buscar"></span>
+      <input id="input-direccion" type="search" name="q" autocomplete="street-address" enterkeyhint="search"
+             placeholder="Calle, barrio o municipio" minlength="3" maxlength="150" required>
+    </form>
+    <ul id="resultados-direccion" class="resultados" aria-label="Resultados de la búsqueda"></ul>
+    <button id="btn-gps" class="fila-accion" type="button">
+      <span id="icono-gps"></span>
+      <span>Usar mi ubicación actual</span>
+    </button>
+  </dialog>
+
+  <!-- Diálogo: filtros y ajustes -->
+  <dialog id="dialogo-filtros" class="dialogo" aria-labelledby="titulo-filtros">
+    <form method="dialog" id="form-filtros">
+      <div class="dialogo-cabecera">
+        <h2 id="titulo-filtros">Filtros y ajustes</h2>
+        <button type="button" class="btn-redondo btn-cerrar" data-cerrar aria-label="Cerrar sin aplicar"></button>
+      </div>
+
+      <fieldset class="grupo">
+        <legend>Distancia máxima</legend>
+        <div class="segmentos" id="radios"></div>
+      </fieldset>
+
+      <fieldset class="grupo">
+        <legend>Mostrar solo</legend>
+        <label class="interruptor"><span>Abiertas ahora</span><input type="checkbox" role="switch" id="f-abiertas"></label>
+        <label class="interruptor"><span>Abiertas 24 horas</span><input type="checkbox" role="switch" id="f-24h"></label>
+        <label class="interruptor"><span>Mis favoritas</span><input type="checkbox" role="switch" id="f-favoritas"></label>
+        <label class="campo">
+          <span>Marca</span>
+          <select id="f-marca"><option value="">Todas</option></select>
+        </label>
+      </fieldset>
+
+      <fieldset class="grupo">
+        <legend>Tu repostaje</legend>
+        <p class="ayuda">Se usa para calcular el ahorro y la «Mejor opción».</p>
+        <div class="campos-2">
+          <label class="campo"><span>Litros</span>
+            <input type="number" id="f-litros" inputmode="decimal" min="1" max="200" step="1">
+          </label>
+          <label class="campo"><span>Consumo (L/100 km)</span>
+            <input type="number" id="f-consumo" inputmode="decimal" min="1" max="40" step="0.1">
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="grupo">
+        <legend>Modo</legend>
+        <div class="segmentos" id="temas">
+          <input type="radio" name="tema" id="tema-oscuro" value="oscuro"><label for="tema-oscuro"><span data-icono="luna"></span>Noche</label>
+          <input type="radio" name="tema" id="tema-claro" value="claro"><label for="tema-claro"><span data-icono="sol"></span>Día</label>
+        </div>
+      </fieldset>
+
+      <div class="dialogo-acciones">
+        <button type="button" id="btn-limpiar-filtros" class="btn btn-secundario">Restablecer</button>
+        <button class="btn btn-primario" value="aplicar">Aplicar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/vendor/leaflet/leaflet.js" defer></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

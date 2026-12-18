@@ -1,0 +1,10 @@
+node_modules
+.git
+.github
+test
+scripts
+server/data
+docs
+deploy
+*.md
+LICENSE
